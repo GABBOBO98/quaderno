@@ -35,7 +35,7 @@ const MIN_ZOOM = 0.5, MAX_ZOOM = 4;
 // impostazioni ricordate tra una sessione e l'altra
 const saved = JSON.parse(localStorage.getItem('quaderno.prefs') || '{}');
 const prefs = {
-  tool: 'pen', fingerDraws: null, zoom: 1, ...saved,
+  tool: 'pen', fingerDraws: null, zoom: 1, dock: 'top', ...saved,
   color: { pen: 0, pencil: 0, hl: 0, ...(saved.color || {}) },
   size: { pen: 1, pencil: 1, hl: 1, eraser: 1, ...(saved.size || {}) },
 };
@@ -154,7 +154,61 @@ function buildToolbar() {
   $('moreBtn').onclick = moreMenu;
   $('zoomIn').onclick = () => setZoom(prefs.zoom * 1.25);
   $('zoomOut').onclick = () => setZoom(prefs.zoom / 1.25);
+  setupDock();
   refreshToolbar();
+}
+
+// ============ barra spostabile (in alto, in basso, a sinistra, a destra) ============
+const DOCKS = ['top', 'bottom', 'left', 'right'];
+function applyDock() {
+  const panel = $('panel');
+  if (!DOCKS.includes(prefs.dock)) prefs.dock = 'top';
+  for (const d of DOCKS) {
+    panel.classList.toggle('dock-' + d, d === prefs.dock);
+    $('editor').classList.toggle('dock-' + d, d === prefs.dock);
+  }
+}
+
+let dockReady = false;
+function setupDock() {
+  applyDock();
+  if (dockReady) return;
+  dockReady = true;
+  const panel = $('panel'), grip = $('grip');
+  grip.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const r = panel.getBoundingClientRect();
+    const ox = e.clientX - r.left, oy = e.clientY - r.top;
+    try { grip.setPointerCapture(e.pointerId); } catch {}
+    panel.classList.add('dragging');
+    Object.assign(panel.style, { left: r.left + 'px', top: r.top + 'px', right: 'auto', bottom: 'auto' });
+    const move = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      panel.style.left = ev.clientX - ox + 'px';
+      panel.style.top = ev.clientY - oy + 'px';
+    };
+    const up = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      panel.classList.remove('dragging');
+      panel.style.left = panel.style.top = panel.style.right = panel.style.bottom = '';
+      // aggancia al lato più vicino a dove l'hai lasciata
+      const W = window.innerWidth, H = window.innerHeight;
+      const x = ev.clientX / W, y = ev.clientY / H;
+      const dist = { top: y, bottom: 1 - y, left: x * 1.4, right: (1 - x) * 1.4 };
+      const dock = Object.entries(dist).sort((p, q) => p[1] - q[1])[0][0];
+      if (dock !== prefs.dock) {
+        prefs.dock = dock; savePrefs();
+        applyDock();
+        if (note) setZoom(prefs.zoom);
+      } else applyDock();
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  });
 }
 
 function currentColor(tool = prefs.tool) {
@@ -201,6 +255,7 @@ function refreshToolbar() {
   $('optSep').hidden = !(cfg.colors.length && cfg.sizes.length);
   $('optHint').textContent = cfg.hint || '';
   $('optHint').hidden = !cfg.hint;
+  $('panel').classList.toggle('no-opts', !cfg.colors.length && !cfg.sizes.length && !cfg.hint);
   if (pagesEl) pagesEl.classList.toggle('finger-draws', fingerDraws());
   $('undoBtn').disabled = !undoStack.length;
   $('redoBtn').disabled = !redoStack.length;
@@ -264,7 +319,7 @@ async function deletePage(index) {
 
 function currentPageIndex() {
   const box = pagesEl.getBoundingClientRect();
-  const mid = box.top + 120 + (box.height - 120) / 2;
+  const mid = box.top + box.height / 2;
   let best = 0, bestD = Infinity;
   note.pages.forEach((p, i) => {
     const v = views.get(p.id);
@@ -328,7 +383,8 @@ function buildPages() {
 
 function fitScale() {
   const maxW = Math.max(...note.pages.map(p => p.w));
-  const avail = Math.min(pagesEl.clientWidth - 28, 980);
+  const cs = getComputedStyle(pagesEl);
+  const avail = Math.min(pagesEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), 980);
   return Math.max(0.2, avail / maxW);
 }
 
@@ -460,7 +516,7 @@ async function insertImages(files) {
   const v = views.get(page.id);
   // centro della parte di pagina visibile sullo schermo
   const pr = v.el.getBoundingClientRect(), cr = pagesEl.getBoundingClientRect();
-  const top = Math.max(pr.top, cr.top + 120), bottom = Math.min(pr.bottom, cr.bottom);
+  const top = Math.max(pr.top, cr.top + 60), bottom = Math.min(pr.bottom, cr.bottom);
   const cy = bottom > top ? ((top + bottom) / 2 - pr.top) / scale : page.h / 2;
   const cx = page.w / 2;
   const ops = [], added = [];

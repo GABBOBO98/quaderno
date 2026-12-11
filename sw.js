@@ -1,5 +1,5 @@
 // Funziona anche offline: i file dell'app restano in memoria sul dispositivo.
-const VERSION = 'quaderno-v2';
+const VERSION = 'quaderno-v3';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/ui.js', 'js/render.js', 'js/editor.js', 'js/export.js', 'js/backup.js',
