@@ -195,6 +195,8 @@ async function noteMenu(n) {
   } else if (v === 'del') {
     if (await confirmBox(`Eliminare "${n.title}"?`, 'Non si può annullare.')) {
       await Promise.all([db.del('notes', n.id), db.del('ink', n.id), db.del('files', n.id)]);
+      const prefix = `img:${n.id}:`;
+      for (const k of await db.keys('files')) if (String(k).startsWith(prefix)) await db.del('files', k);
       await load();
     }
   }

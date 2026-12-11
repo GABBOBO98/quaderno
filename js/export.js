@@ -33,19 +33,19 @@ export async function exportNotePdf(note) {
         // pagina ruotata: la ricreo come immagine per non sbagliare l'orientamento
         if (!pdfDoc) pdfDoc = await openPdf(srcBytes);
         out.removePage(out.getPageCount() - 1);
-        const c = await renderPageCanvas(page, strokes, pdfDoc, EXPORT_SCALE);
+        const c = await renderPageCanvas(page, strokes, pdfDoc, EXPORT_SCALE, { noteId: note.id });
         const img = await out.embedPng(await canvasToPng(c));
         c.width = c.height = 0;
         out.addPage([page.w, page.h]).drawImage(img, { x: 0, y: 0, width: page.w, height: page.h });
         continue;
       }
-      const c = await renderPageCanvas(page, strokes, null, EXPORT_SCALE, { background: false });
+      const c = await renderPageCanvas(page, strokes, null, EXPORT_SCALE, { background: false, noteId: note.id });
       const img = await out.embedPng(await canvasToPng(c));
       c.width = c.height = 0;
       const box = copied.getCropBox();
       copied.drawImage(img, { x: box.x, y: box.y, width: box.width, height: box.height });
     } else {
-      const c = await renderPageCanvas(page, strokes, null, EXPORT_SCALE);
+      const c = await renderPageCanvas(page, strokes, null, EXPORT_SCALE, { noteId: note.id });
       const img = await out.embedPng(await canvasToPng(c));
       c.width = c.height = 0;
       out.addPage([page.w, page.h]).drawImage(img, { x: 0, y: 0, width: page.w, height: page.h });

@@ -7,7 +7,18 @@ if (!Promise.withResolvers) {
   };
 }
 
+import { db } from './db.js';
+
 export const A4 = { w: 595, h: 842 };
+
+/** Chiave delle foto inserite negli appunti, dentro l'archivio dei file. */
+export const imgKey = (noteId, src) => `img:${noteId}:${src}`;
+
+export async function loadBitmap(noteId, src) {
+  const buf = await db.get('files', imgKey(noteId, src));
+  if (!buf) return null;
+  try { return await createImageBitmap(new Blob([buf])); } catch { return null; }
+}
 export const PAPERS = {
   blank: 'Bianca',
   lined: 'A righe',
@@ -61,11 +72,55 @@ export function drawPaper(ctx, page) {
 
 const pw = (s, p) => s.w * (0.35 + 0.9 * p); // spessore penna secondo la pressione
 
+// Matita: grana irregolare, come la grafite sulla carta
+const patterns = new Map();
+function pencilPattern(color) {
+  if (patterns.has(color)) return patterns.get(color);
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const img = x.createImageData(64, 64);
+  const r = parseInt(color.slice(1, 3), 16), g = parseInt(color.slice(3, 5), 16), b = parseInt(color.slice(5, 7), 16);
+  for (let i = 0; i < img.data.length; i += 4) {
+    img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = b;
+    img.data[i + 3] = Math.random() < 0.72 ? 150 + Math.random() * 105 : Math.random() * 90;
+  }
+  x.putImageData(img, 0, 0);
+  const pat = x.createPattern(c, 'repeat');
+  if (pat.setTransform && window.DOMMatrix) pat.setTransform(new DOMMatrix([0.3, 0, 0, 0.3, 0, 0]));
+  patterns.set(color, pat);
+  return pat;
+}
+
+function smoothPath(ctx, p, n) {
+  ctx.beginPath();
+  ctx.moveTo(p[0], p[1]);
+  if (n === 1) { ctx.lineTo(p[0] + 0.1, p[1]); return; }
+  for (let i = 1; i < n - 1; i++) {
+    const x = p[i * 3], y = p[i * 3 + 1];
+    ctx.quadraticCurveTo(x, y, (x + p[i * 3 + 3]) / 2, (y + p[i * 3 + 4]) / 2);
+  }
+  ctx.lineTo(p[(n - 1) * 3], p[(n - 1) * 3 + 1]);
+}
+
 /** Disegna un tratto. ctx scalato in punti pagina. */
 export function drawStroke(ctx, s) {
   const p = s.p;
+  if (!p) return;
   const n = p.length / 3;
   if (!n) return;
+  if (s.t === 'pc') {
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = pencilPattern(s.c);
+    ctx.lineWidth = s.w;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    smoothPath(ctx, p, n);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   if (s.t === 'hl') {
@@ -124,14 +179,14 @@ export function drawPenSegments(ctx, s, i0, n) {
 export function drawInk(ctx, strokes) {
   // prima gli evidenziatori (sotto), poi la penna
   for (const s of strokes) if (s.t === 'hl') drawStroke(ctx, s);
-  for (const s of strokes) if (s.t !== 'hl') drawStroke(ctx, s);
+  for (const s of strokes) if (s.t !== 'hl' && s.t !== 'img') drawStroke(ctx, s);
 }
 
 /**
  * Disegna una pagina completa (sfondo + inchiostro) su un canvas nuovo.
  * scale = pixel per punto pagina.
  */
-export async function renderPageCanvas(page, strokes, pdfDoc, scale, { background = true } = {}) {
+export async function renderPageCanvas(page, strokes, pdfDoc, scale, { background = true, noteId = null } = {}) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(page.w * scale));
   c.height = Math.max(1, Math.round(page.h * scale));
@@ -149,6 +204,11 @@ export async function renderPageCanvas(page, strokes, pdfDoc, scale, { backgroun
   }
   ctx.save();
   ctx.scale(c.width / page.w, c.height / page.h);
+  for (const it of strokes || []) {
+    if (it.t !== 'img' || !noteId) continue;
+    const bmp = await loadBitmap(noteId, it.src);
+    if (bmp) { ctx.drawImage(bmp, it.x, it.y, it.w, it.h); bmp.close && bmp.close(); }
+  }
   drawInk(ctx, strokes || []);
   ctx.restore();
   return c;

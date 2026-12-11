@@ -1,5 +1,6 @@
 // Backup completo in un unico file (.quaderno, formato JSON).
 import { db } from './db.js';
+import { imgKey } from './render.js';
 
 function bufToBase64(buf) {
   return new Promise((resolve, reject) => {
@@ -17,21 +18,25 @@ async function base64ToBuf(b64) {
 
 export async function exportBackup() {
   const [subjects, notes] = await Promise.all([db.all('subjects'), db.all('notes')]);
-  const parts = ['{"app":"quaderno","version":1,"subjects":', JSON.stringify(subjects), ',"notes":['];
-  notes.forEach((n, i) => {
-    parts.push((i ? ',' : '') + '{"note":', JSON.stringify(n));
-    parts.push(',"ink":', null, ',"file":', null, '}');
-  });
-  parts.push(']}');
-  // riempio inchiostro e PDF un appunto alla volta per non esaurire la memoria
-  let slot = 0;
-  for (const n of notes) {
-    while (parts[slot] !== null) slot++;
-    parts[slot] = JSON.stringify((await db.get('ink', n.id)) || {});
-    while (parts[slot] !== null) slot++;
+  const parts = ['{"app":"quaderno","version":2,"subjects":', JSON.stringify(subjects), ',"notes":['];
+  // un appunto alla volta, per non esaurire la memoria
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    const ink = (await db.get('ink', n.id)) || {};
     const f = n.type === 'pdf' ? await db.get('files', n.id) : null;
-    parts[slot] = f ? JSON.stringify(await bufToBase64(f)) : 'null';
+    const images = {};
+    for (const list of Object.values(ink)) {
+      for (const it of list) {
+        if (it.t !== 'img' || images[it.src]) continue;
+        const buf = await db.get('files', imgKey(n.id, it.src));
+        if (buf) images[it.src] = await bufToBase64(buf);
+      }
+    }
+    parts.push((i ? ',' : '') + '{"note":' + JSON.stringify(n) + ',"ink":' + JSON.stringify(ink)
+      + ',"file":' + (f ? JSON.stringify(await bufToBase64(f)) : 'null')
+      + ',"images":' + JSON.stringify(images) + '}');
   }
+  parts.push(']}');
   return new Blob(parts, { type: 'application/json' });
 }
 
@@ -44,6 +49,7 @@ export async function importBackup(file) {
     const n = item.note;
     if (!n || !n.id || !Array.isArray(n.pages)) continue;
     if (item.file) await db.put('files', await base64ToBuf(item.file), n.id);
+    for (const [src, b64] of Object.entries(item.images || {})) await db.put('files', await base64ToBuf(b64), imgKey(n.id, src));
     await db.put('ink', item.ink || {}, n.id);
     await db.put('notes', n);
     count++;
