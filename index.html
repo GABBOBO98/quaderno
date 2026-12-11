@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Quaderno</title>
+<meta name="theme-color" content="#f6f4ef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Quaderno">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- LIBRERIA -->
+<section id="library" class="view">
+  <aside class="sidebar">
+    <div class="brand">Quaderno</div>
+    <nav id="subjectList"></nav>
+    <button class="ghost wide" id="addSubject">+ Nuova materia</button>
+    <div class="sidebar-foot">
+      <button class="ghost small" id="backupBtn">Backup e ripristino</button>
+    </div>
+  </aside>
+  <main class="lib-main">
+    <header class="lib-head">
+      <button class="icon only-narrow" id="toggleSidebar" aria-label="Materie">☰</button>
+      <h1 id="libTitle">Tutti gli appunti</h1>
+      <input id="search" type="search" placeholder="Cerca…" autocomplete="off">
+      <button class="primary" id="newNote">+ Nuovo</button>
+    </header>
+    <div id="noteGrid" class="grid"></div>
+    <div id="emptyState" class="empty" hidden>
+      <p class="big">Ancora nessun appunto qui.</p>
+      <p>Tocca <b>+ Nuovo</b> per creare un quaderno o importare le slide in PDF.</p>
+    </div>
+  </main>
+</section>
+
+<!-- EDITOR -->
+<section id="editor" class="view" hidden>
+  <header class="toolbar">
+    <div class="tb-group">
+      <button class="icon" id="backBtn" aria-label="Indietro">‹</button>
+      <button class="title-btn" id="noteTitle"></button>
+    </div>
+    <div class="tb-group tools">
+      <button class="tool" data-tool="pen" title="Penna">✒️</button>
+      <button class="tool" data-tool="hl" title="Evidenziatore">🖍️</button>
+      <button class="tool" data-tool="eraser" title="Gomma">🧽</button>
+      <span class="sep"></span>
+      <div id="colors" class="colors"></div>
+      <span class="sep"></span>
+      <div id="sizes" class="sizes"></div>
+    </div>
+    <div class="tb-group">
+      <button class="icon" id="undoBtn" title="Annulla">↶</button>
+      <button class="icon" id="redoBtn" title="Ripeti">↷</button>
+      <button class="icon" id="fingerBtn" title="Il dito scorre / scrive">☝︎</button>
+      <button class="icon" id="moreBtn" title="Altro">⋯</button>
+    </div>
+  </header>
+  <div id="pages" class="pages"></div>
+  <div class="zoom">
+    <button id="zoomOut" aria-label="Riduci">−</button>
+    <span id="zoomLabel">100%</span>
+    <button id="zoomIn" aria-label="Ingrandisci">+</button>
+  </div>
+</section>
+
+<!-- FOGLIO DI SCELTA (menu) -->
+<div id="sheet" class="sheet-backdrop" hidden>
+  <div class="sheet">
+    <h3 id="sheetTitle"></h3>
+    <div id="sheetBody"></div>
+    <button class="ghost wide" id="sheetCancel">Annulla</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="backupInput" accept=".quaderno,application/json" hidden>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
